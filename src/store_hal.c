@@ -1,13 +1,13 @@
 /**
  * @file store_hal.c
  * The store on nornCore's flash HAL (hal/flash.h): the driver table and store_initHal().
- * Compiled on the AVR and the Xtensa only; the host tests bring their own driver. Linked
- * only when store_initHal() or store_halFlash is referenced.
+ * Compiled on the AVR, the Xtensa and the Arm (the Pico 2 W) only; the host tests bring
+ * their own driver. Linked only when store_initHal() or store_halFlash is referenced.
  */
 
 #include "store.h"
 
-#if defined(__AVR__)  ||  defined(__XTENSA__)
+#if defined(__AVR__)  ||  defined(__XTENSA__)  ||  defined(__arm__)
 #include "flash.h"
 
 const store_flash_t store_halFlash =

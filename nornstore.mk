@@ -11,9 +11,13 @@ STORE_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 # The `config` command for nosh is compiled only when nosh.mk is among the application's
 # MODULES: it includes nosh.h, and an application without the shell has no use for it.
-MOD_SRC += $(filter-out %/store_cmd_config.c,$(wildcard $(STORE_DIR)/src/*.c))
+# `config json` / `config import` (store_cmd_json.c) also need nornserialize.mk there.
+MOD_SRC += $(filter-out %/store_cmd_config.c %/store_cmd_json.c,$(wildcard $(STORE_DIR)/src/*.c))
 ifneq ($(filter %/nosh.mk,$(MODULES)),)
   MOD_SRC += $(STORE_DIR)/src/store_cmd_config.c
+  ifneq ($(filter %/nornserialize.mk,$(MODULES)),)
+    MOD_SRC += $(STORE_DIR)/src/store_cmd_json.c
+  endif
 endif
 MOD_INC += -I$(STORE_DIR)/include
 ifneq ($(wildcard $(APPDIR)/store_config.h),)

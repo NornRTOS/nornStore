@@ -39,4 +39,21 @@ void store_cmd_setNames(const store_name_t *pNames, uint8_t count);
 
 extern nosh_cmd_t store_cmd_config;
 
+/** An extension of `config`: called with the whole line when the sub-command is not one
+    of config's own; returns true if it handled it (else config prints its usage line).
+    Set from main() before rtos_start(). What store_cmd_json.c plugs in. */
+typedef bool (*store_cmd_ext_t)(uint8_t argc, const char *const argv[]);
+void store_cmd_setExt(store_cmd_ext_t fn);
+
+/** For an extension: the name of an object (NULL if the table has none) and the object
+    named by n bytes of text (NULL if unknown). */
+const char *store_cmd_nameOf(uint16_t id);
+const store_obj_t *store_cmd_objByName(const char *name, size_t n);
+
+/** `config json` and `config import <text|->` (src/store_cmd_json.c, with nornSerialize):
+    the objects as one JSON object keyed by name, and the way back. The application
+    registers them with store_cmd_setExt(store_cmd_json); without that call no byte of
+    the JSON code is linked. */
+bool store_cmd_json(uint8_t argc, const char *const argv[]);
+
 #endif  /* STORE_CMD_INCLUDED */

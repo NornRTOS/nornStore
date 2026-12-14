@@ -69,7 +69,19 @@ the objects on the console:
     nosh> config save
     saved, seq 2 in block 1
 
-(`config get|set|diff|save|revert|erase yes|info`; objects by name or `0xID`.) A value the
+(`config get|set|diff|save|revert|erase yes|info`; objects by name or `0xID`.) With
+nornSerialize in the build as well (`nornserialize.mk` in MODULES) and
+`store_cmd_setExt(store_cmd_json)` in main(), `config json` writes the whole configuration
+as one JSON object keyed by name and `config import <text>` (or `config import -` after
+nornSerialize's `json buf` collected the lines) sets every member it names, by the
+object's type; nothing is saved until `config save`:
+
+    nosh> config json
+    {"system.hostname":"norn-001","system.boots":1,"network.ip":null}
+    nosh> config import {"network.ip":"10.0.0.7","system.hostname":"from-json"}
+    imported 2 objects, 0 refused; config diff shows them, config save keeps them
+
+Without that call no byte of src/store_cmd_json.c or of nornSerialize is linked. A value the
 application mirrors in RAM follows the console at once through `store_onChange(fn, arg)`:
 `fn` is called with the object's id after every successful set, from the caller's task
 and outside the store's lock (not by revert, erase or the load at init). `examples/device`
@@ -93,6 +105,8 @@ configuration survives reboots in QEMU and on an ESP32 board and can be changed 
 console; the size contract (tools/size_check.sh) on all three boards. Not yet seen: a
 reboot on an AVR board (simavr does not keep the EEPROM). Not in v0.1: a log for state
 written often, more than two blocks, writing with the cache on, objects over 255 bytes.
+2026-12-04: `config json` and `config import` on nornSerialize (src/store_cmd_json.c, an
+extension of `config` through `store_cmd_setExt`).
 Measurements in nornInternal/nornStore/measurements.md; the user guide section is in nornDocs.
 
 ## Tests
@@ -103,5 +117,5 @@ Measurements in nornInternal/nornStore/measurements.md; the user guide section i
 
 ## Licence
 
-Business Source License 1.1 with the Additional Use Grant in LICENSE.md (Tenforward AB);
-no third-party code, THIRD_PARTY_LICENSES.md.
+Apache License 2.0 (LICENSE.md, NOTICE), Tenforward AB; no third-party code,
+THIRD_PARTY_LICENSES.md.

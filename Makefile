@@ -10,14 +10,19 @@
 
 NORN_CORE ?= ../nornCore
 NORN_SHELL ?= ../nornSHELL
+NORN_SERIALIZE ?= ../nornSerialize
 CC        ?= gcc
 BUILD      = build
 
 SRC       = $(wildcard src/*.c)
-CORE_SRC  = $(filter-out src/store_cmd_config.c,$(SRC))     # the store without the nosh command
+CORE_SRC  = $(filter-out src/store_cmd_config.c src/store_cmd_json.c,$(SRC))     # the store without the nosh commands
 KERNEL    = $(wildcard $(NORN_CORE)/kernel/*.c) $(wildcard $(NORN_CORE)/port/host/*.c)
-INC       = -Iinclude -Itests -I$(NORN_CORE)/kernel -I$(NORN_CORE)/port/host -I$(NORN_SHELL)/include
+INC       = -Iinclude -Itests -I$(NORN_CORE)/kernel -I$(NORN_CORE)/port/host -I$(NORN_SHELL)/include -I$(NORN_SERIALIZE)/include
 NOSH_SRC  = $(NORN_SHELL)/src/nosh.c $(NORN_SHELL)/src/nosh_out.c
+# `config json` / `config import` ride on nornSerialize's JSON writer and reader and its
+# command buffer (the `json` command is in the test too, for `json buf` and `-`).
+SERIALIZE_SRC = $(wildcard $(NORN_SERIALIZE)/src/common/*.c) $(wildcard $(NORN_SERIALIZE)/src/json/*.c) \
+                $(wildcard $(NORN_SERIALIZE)/src/cbor/*.c) $(wildcard $(NORN_SERIALIZE)/src/nosh/*.c)
 WARN      = -std=c99 -pedantic -Wall -Wextra -Wshadow -Wundef -Wstrict-prototypes -Wconversion
 SANITIZE ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
 
@@ -29,9 +34,9 @@ $(BUILD)/test_store: tests/test_store.c tests/rtos_config.h $(CORE_SRC) $(KERNEL
 	@mkdir -p $(BUILD)
 	$(CC) $(WARN) -g -O0 $(SANITIZE) $(INC) -o $@ tests/test_store.c $(CORE_SRC) $(KERNEL)
 
-$(BUILD)/test_store_cmd: tests/test_store_cmd.c tests/rtos_config.h $(SRC) $(KERNEL) $(NOSH_SRC) include/*.h src/*.h
+$(BUILD)/test_store_cmd: tests/test_store_cmd.c tests/rtos_config.h $(SRC) $(KERNEL) $(NOSH_SRC) $(SERIALIZE_SRC) include/*.h src/*.h
 	@mkdir -p $(BUILD)
-	$(CC) $(WARN) -g -O0 $(SANITIZE) $(INC) -o $@ tests/test_store_cmd.c $(SRC) $(NOSH_SRC) $(KERNEL)
+	$(CC) $(WARN) -g -O0 $(SANITIZE) $(INC) -o $@ tests/test_store_cmd.c $(SRC) $(NOSH_SRC) $(SERIALIZE_SRC) $(KERNEL)
 
 host-test: $(BUILD)/test_store $(BUILD)/test_store_cmd
 	@fail=0; for t in $^; do ASAN_OPTIONS=detect_stack_use_after_return=0 $$t > $$t.log 2>&1; st=$$?; \

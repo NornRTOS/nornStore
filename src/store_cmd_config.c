@@ -15,6 +15,7 @@
 static const store_name_t *_pNames = NULL;
 static uint8_t _nameCount = 0;
 static uint8_t _scratch[STORE_CFG_CMD_BUF];
+static store_cmd_ext_t _ext = NULL;
 
 
 void store_cmd_setNames(const store_name_t *pNames, uint8_t count)
@@ -23,15 +24,43 @@ void store_cmd_setNames(const store_name_t *pNames, uint8_t count)
     _nameCount = count;
 }
 
-/* ---- names and types -------------------------------------------------------------- */
 
-static const char *nameOf(uint16_t id)
+void store_cmd_setExt(store_cmd_ext_t fn)
+{
+    _ext = fn;
+}
+
+
+const char *store_cmd_nameOf(uint16_t id)
 {
     uint8_t i;
     for(i = 0; i < _nameCount; ++i)
         if(_pNames[i].id == id)
             return _pNames[i].name;
     return NULL;
+}
+
+
+const store_obj_t *store_cmd_objByName(const char *name, size_t n)
+{
+    uint8_t i;
+    for(i = 0; i < _nameCount; ++i)
+    {
+        const char *p = _pNames[i].name;
+        size_t k = 0;
+        while(k < n  &&  p[k] != '\0'  &&  p[k] == name[k])
+            ++ k;
+        if(k == n  &&  p[k] == '\0')
+            return store_objById(_pNames[i].id);
+    }
+    return NULL;
+}
+
+/* ---- names and types -------------------------------------------------------------- */
+
+static const char *nameOf(uint16_t id)
+{
+    return store_cmd_nameOf(id);
 }
 
 
@@ -429,9 +458,10 @@ static void cmdConfig(uint8_t argc, const char *const argv[])
     }
     else if(nosh_strEqP(argv[1], NOSH_STR("info"))  &&  argc == 2)
         cmdInfo();
-    else
+    else if(_ext == NULL  ||  !_ext(argc, argv))
     {
-        nosh_putsP(NOSH_STR("usage: config [get <obj> | set <obj> <value> | diff | save | revert | erase yes | info]"));
+        nosh_putsP(NOSH_STR("usage: config [get <obj> | set <obj> <value> | diff | save | revert | erase yes | info"));
+        nosh_putsP(_ext != NULL ? NOSH_STR(" | json | import <text|->]") : NOSH_STR("]"));
         nosh_putEol();
     }
 }

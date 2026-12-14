@@ -4,7 +4,9 @@
  * lines, the store sits on a flash simulated in RAM, and the output is checked line by
  * line. Covers the listing, get/set of every type with good and bad values, names and
  * hex ids, the string that takes the rest of the line, diff against the saved image,
- * save, revert, erase with and without the confirmation, info, and the usage line.
+ * save, revert, erase with and without the confirmation, info, and the usage line; then
+ * `config json` and `config import` (store_cmd_json.c on nornSerialize) with the text on
+ * the line and from `json buf`.
  */
 
 #include <stdio.h>
@@ -15,6 +17,7 @@
 #include "nosh.h"
 #include "store.h"
 #include "store_cmd.h"
+#include "norn_serialize_cmd.h"
 
 #define T_SHELL     1u
 
@@ -119,7 +122,35 @@ static const char _script[] =
     "config get app.mode\r"
     "config erase yes\r"
     "config info\r"
-    "config bogus\r";
+    "config bogus\r"
+    "config json\r"                            /* after the erase: every value null */
+    "config import -\r"                        /* nothing collected yet */
+    "config import {\"system.hostname\":\"from json\",\"app.mode\":9}\r"
+    "config import {\"app.offset\":-3,\"app.enabled\":true}\r"
+    "json buf\r"                               /* longer than a line: collected */
+    "{\"network.ip\":\"192.168.4.1\",\r"
+    "\"app.cal\":\"0a0b\",\"0x0f0f\":12}\r"
+    ".\r"
+    "config import -\r"
+    "config json\r"
+    "json buf\r"
+    "{\"app.mode\":256,\"nosuch\":1,\r"
+    "\"app.period\":{\"x\":[1,2]},\r"
+    "\"app.enabled\":\"yes\",\"app.period\":5}\r"
+    ".\r"
+    "config import -\r"
+    "config import [1,2]\r"
+    "config import {\"app.mode\":1\r"
+    "json buf\r"
+    "{\r"
+    "  \"system.hostname\": \"multi line\",\r"
+    "  \"app.mode\": 4\r"
+    "}\r"
+    ".\r"
+    "config import -\r"
+    "config get system.hostname\r"
+    "config import\r"
+    "config diff\r";
 static size_t _scriptPos = 0;
 static bool _spent = false;
 static char _out[8192];
@@ -202,8 +233,26 @@ static void checkOutput(void)
     CHECK(strstr(_out, "config erase yes: erases both blocks and every value\r\n") != NULL);
     CHECK(strstr(_out, "erased\r\n") != NULL);
     CHECK(strstr(_out, "block -1 seq 0, image 12 of 512 bytes, 8 objects, saved\r\n") != NULL);
-    CHECK(strstr(_out, "usage: config [") != NULL);
+    CHECK(strstr(_out, "usage: config [get <obj> | set <obj> <value> | diff | save | revert | erase yes | info | json | import <text|->]\r\n") != NULL);
     CHECK(_flash[0] == 0xFF  &&  _flash[BLOCK_SIZE] == 0xFF);
+    /* json and import */
+    CHECK(strstr(_out, "{\"system.hostname\":null,\"app.mode\":null,\"app.period\":null,\"app.offset\":null,\"app.enabled\":null,\"network.ip\":null,\"app.cal\":null,\"0x0f0f\":null}\r\n") != NULL);
+    CHECK(strstr(_out, "nothing collected: use `buf` first\r\n") != NULL);
+    CHECK(countOf("imported 2 objects, 0 refused; config diff shows them, config save keeps them\r\n") == 3u);
+    CHECK(strstr(_out, "buf: 59 bytes\r\n") != NULL);
+    CHECK(countOf("imported 3 objects, 0 refused;") == 1u);
+    CHECK(strstr(_out, "{\"system.hostname\":\"from json\",\"app.mode\":9,\"app.period\":null,\"app.offset\":-3,\"app.enabled\":true,\"network.ip\":\"192.168.4.1\",\"app.cal\":\"0a0b\",\"0x0f0f\":12}\r\n") != NULL);
+    CHECK(strstr(_out, "config import: bad value for app.mode\r\n") != NULL);
+    CHECK(strstr(_out, "config import: unknown object nosuch\r\n") != NULL);
+    CHECK(strstr(_out, "config import: bad value for app.period\r\n") != NULL);     /* an object as the value */
+    CHECK(strstr(_out, "config import: bad value for app.enabled\r\n") != NULL);
+    CHECK(countOf("imported 1 objects, 4 refused;") == 1u);                       /* app.period 5 went in */
+    CHECK(countOf("config import: not a JSON object\r\n") == 1u);
+    CHECK(strstr(_out, "config import: not JSON at 13\r\nimported 1 objects, 0 refused;") != NULL);   /* the truncated one set app.mode before the end */
+    CHECK(strstr(_out, "buf: 55 bytes\r\n") != NULL);
+    CHECK(strstr(_out, "system.hostname   str  multi line *\r\n") != NULL);
+    CHECK(strstr(_out, "no text given\r\n") != NULL);
+    CHECK(strstr(_out, "app.mode          - -> 4\r\n") != NULL);
 }
 
 /* ---- hooks and main ------------------------------------------------------------------ */
@@ -246,7 +295,9 @@ int main(void)
     CHECK(store_init(&_driver, _objs, sizeof _objs / sizeof *_objs, _buf, sizeof _buf) == STORE_OK);
     CHECK(nosh_enable(&_io, T_SHELL, _stackShell, sizeof _stackShell) == NOSH_OK);
     nosh_add(&store_cmd_config);
+    nosh_add(&norn_cmd_json);
     store_cmd_setNames(_names, sizeof _names / sizeof *_names);
+    store_cmd_setExt(store_cmd_json);
     rtos_start();
     return 0;
 }
